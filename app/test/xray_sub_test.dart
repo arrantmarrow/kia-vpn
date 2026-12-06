@@ -60,6 +60,15 @@ void main() {
   test('httpupgrade becomes a sing-box transport', () {
     final p = parseSubscription(jsonEncode([cdn])).first;
     final out = SingBoxConfig.outbound(Profile(id: '1', name: p.name, proto: Proto.v2ray, data: p.data));
-    expect(out['transport'], {'type': 'httpupgrade', 'path': '/p?ed=2560', 'host': 'h.example'});
+    expect(out['transport'], {'type': 'httpupgrade', 'path': '/p', 'host': 'h.example'});
+  });
+
+  test('early-data size in the path is not sent to the server', () {
+    expect(SingBoxConfig.splitEarlyData('/p?ed=2560'), ('/p', 2560));
+    expect(SingBoxConfig.splitEarlyData('/p?x=1&ed=2048'), ('/p?x=1', 2048));
+    expect(SingBoxConfig.splitEarlyData('/p?ed=2048&x=1'), ('/p?x=1', 2048));
+    expect(SingBoxConfig.splitEarlyData(null), ('/', 0));
+    final ws = SingBoxConfig.outbound(Profile(id: '2', name: 'w', proto: Proto.v2ray, data: {'type': 'vless', 'host': 'h', 'port': 443, 'uuid': 'u', 'network': 'ws', 'path': '/w?ed=2048', 'security': 'tls'}));
+    expect(ws['transport'], {'type': 'ws', 'path': '/w', 'max_early_data': 2048, 'early_data_header_name': 'Sec-WebSocket-Protocol'});
   });
 }

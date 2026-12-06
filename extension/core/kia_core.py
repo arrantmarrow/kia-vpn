@@ -187,13 +187,31 @@ def links_from_input(text):
     return out
 
 
+def split_early_data(path):
+    """'/p?ed=2560' -> ('/p', 2560). Xray reads ed= as the early-data size and never sends it in the URL;
+    sending it literally makes CDN-fronted servers answer 404 and the connection never carries data."""
+    path = path or "/"
+    m = re.search(r"[?&]ed=(\d+)", path)
+    if not m:
+        return path, 0
+    clean = re.sub(r"[?&]ed=\d+", "", path, count=1)
+    if "?" not in clean and "&" in clean:
+        clean = clean.replace("&", "?", 1)
+    return (clean or "/"), int(m.group(1))
+
+
 def transport(net, path, host):
     if net == "ws":
-        return {"type": "ws", "path": path or "/", "headers": {"Host": host} if host else {}}
+        p, ed = split_early_data(path)
+        t = {"type": "ws", "path": p, "headers": {"Host": host} if host else {}}
+        if ed > 0:
+            t["max_early_data"] = ed
+            t["early_data_header_name"] = "Sec-WebSocket-Protocol"
+        return t
     if net == "grpc":
         return {"type": "grpc", "service_name": path or ""}
     if net == "httpupgrade":
-        return {"type": "httpupgrade", "path": path or "/", "host": host or ""}
+        return {"type": "httpupgrade", "path": split_early_data(path)[0], "host": host or ""}
     return None
 
 

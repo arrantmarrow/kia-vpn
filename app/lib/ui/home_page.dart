@@ -350,7 +350,8 @@ Padding(
                       Text(p.server, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
                     ]),
                   ),
-                  if (p.pingMs != null) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: Text('${p.pingMs} ms', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: p.pingMs! < 150 ? Theme.of(context).colorScheme.primary : Kia.warn))),
+                  if (p.pingMs == -1) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: Icon(Icons.block_rounded, size: 16, color: Kia.warn))
+                  else if (p.pingMs != null) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: Text('${p.pingMs} ms', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: p.pingMs! < 150 ? Theme.of(context).colorScheme.primary : Kia.warn))),
                   IconButton(
                     tooltip: s.t('editProfile'),
                     icon: const Icon(Icons.edit_outlined, size: 20),

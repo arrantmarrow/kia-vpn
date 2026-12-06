@@ -22,7 +22,7 @@ class _Fake implements VpnEngine {
   @override
   Future<List<AppInfo>> installedApps() async => const [];
   @override
-  Future<int?> ping(Profile profile) async => null;
+  Future<int?> ping(Profile profile) async => 50;
   @override
   Future<void> applyStartup(AppSettings settings) async => startupCalls.add(settings.autoStart);
 }

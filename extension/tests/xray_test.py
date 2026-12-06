@@ -18,6 +18,14 @@ servers = k.build_servers(links)
 a, b = servers[0]["outbound"], servers[1]["outbound"]
 assert servers[0]["name"] == "DE [x]"
 assert a["type"] == "vless" and a["server"] == "1.2.3.4" and a["tls"]["server_name"] == "a.example" and "utls" not in a["tls"], a
-assert a["transport"] == {"type": "httpupgrade", "path": "/p?ed=2560", "host": "h.example"}, a["transport"]
+assert a["transport"] == {"type": "httpupgrade", "path": "/p", "host": "h.example"}, a["transport"]
 assert b["tls"]["reality"] == {"enabled": True, "public_key": "PUB", "short_id": "ab"} and b["transport"] == {"type": "grpc", "service_name": "svc"}, b
+# xray treats ?ed=N as the early-data size: it must not reach the server inside the path
+import kia_core as kc
+assert kc.split_early_data("/p?ed=2560") == ("/p", 2560)
+assert kc.split_early_data("/p?x=1&ed=2048") == ("/p?x=1", 2048)
+assert kc.split_early_data("/p?ed=2048&x=1") == ("/p?x=1", 2048)
+assert kc.split_early_data("/p") == ("/p", 0) and kc.split_early_data(None) == ("/", 0)
+assert kc.transport("ws", "/w?ed=2048", "h.example") == {"type": "ws", "path": "/w", "headers": {"Host": "h.example"}, "max_early_data": 2048, "early_data_header_name": "Sec-WebSocket-Protocol"}
+assert kc.transport("ws", "/w", "h.example") == {"type": "ws", "path": "/w", "headers": {"Host": "h.example"}}
 print("xray_test OK")

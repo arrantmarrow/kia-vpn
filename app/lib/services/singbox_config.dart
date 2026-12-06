@@ -67,14 +67,28 @@ class SingBoxConfig {
     return t['enabled'] == true ? {'tls': t} : {};
   }
 
+  /// '/p?ed=2560' -> path '/p' and early-data size 2560. Xray reads `ed=` as the early-data size and never sends it in the URL;
+  /// sending it literally makes CDN-fronted servers answer 404 and the connection never carries data.
+  static (String, int) splitEarlyData(String? raw) {
+    final path = (raw == null || raw.trim().isEmpty) ? '/' : raw.trim();
+    final m = RegExp(r'[?&]ed=(\d+)').firstMatch(path);
+    if (m == null) return (path, 0);
+    var clean = path.replaceFirst(RegExp(r'[?&]ed=\d+'), '');
+    if (!clean.contains('?') && clean.contains('&')) clean = clean.replaceFirst('&', '?');
+    return (clean.isEmpty ? '/' : clean, int.parse(m.group(1)!));
+  }
+
   static Map<String, dynamic> _transport(Map<String, dynamic> d) {
     switch ('${d['network'] ?? 'tcp'}') {
       case 'ws':
+        final (wsPath, wsEd) = splitEarlyData(_s(d['path']));
         return {
           'transport': {
             'type': 'ws',
-            'path': _s(d['path']) ?? '/',
+            'path': wsPath,
             if (_s(d['wsHost']) != null) 'headers': {'Host': d['wsHost']},
+            if (wsEd > 0) 'max_early_data': wsEd,
+            if (wsEd > 0) 'early_data_header_name': 'Sec-WebSocket-Protocol',
           }
         };
       case 'grpc':
@@ -85,7 +99,7 @@ class SingBoxConfig {
         return {
           'transport': {
             'type': 'httpupgrade',
-            'path': _s(d['path']) ?? '/',
+            'path': splitEarlyData(_s(d['path'])).$1,
             if (_s(d['wsHost']) != null) 'host': d['wsHost'],
           }
         };

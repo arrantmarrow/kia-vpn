@@ -55,6 +55,7 @@ class AppState extends ChangeNotifier {
     await _store.saveProfiles(profiles);
     await _store.saveSettings(settings);
     notifyListeners();
+    if (list.length > 1) unawaited(pingGroup(list, pickBest: true));
   }
 
   Future<void> updateProfile(Profile p) async {
@@ -82,9 +83,20 @@ class AppState extends ChangeNotifier {
       await disconnect();
       return;
     }
-    final p = selected;
+    var p = selected;
     if (p == null) return;
     error = null;
+    if (p.pingMs == -1) {
+      // The last test said this server does not answer: test again before using it.
+      await pingGroup(tabProfiles.where((x) => x.group == p!.group).toList(), pickBest: true);
+      p = selected;
+      if (p == null || p.pingMs == -1) {
+        status = VpnStatus.failed;
+        error = 'این سرور پاسخ نمی‌دهد. سرور دیگری انتخاب کنید.';
+        notifyListeners();
+        return;
+      }
+    }
     connectedId = p.id;
     status = VpnStatus.connecting;
     notifyListeners();
@@ -135,6 +147,7 @@ class AppState extends ChangeNotifier {
     await _store.saveProfiles(profiles);
     await _store.saveSettings(settings);
     notifyListeners();
+    if (made.length > 1) await pingGroup(made, pickBest: true);
     return made.length;
   }
 
@@ -149,12 +162,43 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> pingAll() async {
-    for (final p in tabProfiles) {
-      p.pingMs = await engine.ping(p);
+  /// Tests every server of one list at the same time, puts the fastest at the top and the unreachable ones at the bottom.
+  /// pingMs: null = not tested, -1 = no answer.
+  Future<void> pingGroup(List<Profile> items, {bool pickBest = false}) async {
+    final testable = items.where((p) => p.data['host'] is String && p.data['port'] is int).toList();
+    if (testable.isEmpty) return;
+    final before = settings.lastProfileId; // the user may choose a server while the test runs
+    await Future.wait(testable.map((p) async {
+      p.pingMs = await engine.ping(p) ?? -1;
       notifyListeners();
+    }));
+    final slots = [for (final p in testable) profiles.indexOf(p)]..sort();
+    final ranked = [...testable]..sort((a, b) {
+        final x = a.pingMs! < 0 ? 1 << 30 : a.pingMs!;
+        final y = b.pingMs! < 0 ? 1 << 30 : b.pingMs!;
+        return x.compareTo(y);
+      });
+    for (var i = 0; i < slots.length; i++) {
+      profiles[slots[i]] = ranked[i];
+    }
+    final cur = profiles.where((p) => p.id == settings.lastProfileId).firstOrNull;
+    final curDead = cur == null || cur.pingMs == -1;
+    if (settings.lastProfileId == before && (pickBest || (testable.contains(cur) && curDead)) && ranked.first.pingMs! >= 0) {
+      settings.lastProfileId = ranked.first.id;
+      await _store.saveSettings(settings);
     }
     await _store.saveProfiles(profiles);
+    notifyListeners();
+  }
+
+  Future<void> pingAll() async {
+    final groups = <String?, List<Profile>>{};
+    for (final p in tabProfiles) {
+      (groups[p.group] ??= []).add(p);
+    }
+    for (final g in groups.values) {
+      await pingGroup(g, pickBest: g.any((p) => p.id == settings.lastProfileId));
+    }
   }
 
   void _onEvent(EngineEvent e) {
