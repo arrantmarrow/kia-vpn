@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/strings.dart';
@@ -75,7 +78,27 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               head('about'),
-              ListTile(title: Text(s.t('version')), trailing: const Text('0.1.0', textDirection: TextDirection.ltr)),
+              if (Platform.isAndroid)
+                ListTile(
+                  title: const Text('گزارش هسته (برای رفع مشکل)'),
+                  trailing: const Icon(Icons.article_outlined),
+                  onTap: () async {
+                    final text = await const MethodChannel('kia/vpn').invokeMethod<String>('readLog') ?? '';
+                    if (!context.mounted) return;
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => AlertDialog(
+                        title: const Text('گزارش هسته'),
+                        content: SingleChildScrollView(child: SelectableText(text.isEmpty ? 'خالی است. اول وصل شوید و کمی صبر کنید.' : text, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11))),
+                        actions: [
+                          TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: text)), child: const Text('کپی')),
+                          TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن')),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ListTile(title: Text(s.t('version')), trailing: const Text('0.4.1', textDirection: TextDirection.ltr)),
               const SizedBox(height: 24),
             ]),
           ),

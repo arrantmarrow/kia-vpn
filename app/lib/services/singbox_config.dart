@@ -118,8 +118,8 @@ class SingBoxConfig {
   }
 
   /// Android: the VPN service owns the TUN device and a tun2socks library forwards it to this local mixed (SOCKS/HTTP) inbound.
-  static Map<String, dynamic> forAndroid(Profile p, {required int localPort}) => {
-        'log': {'level': 'warn', 'timestamp': true},
+  static Map<String, dynamic> forAndroid(Profile p, {required int localPort, String level = 'warn'}) => {
+        'log': {'level': level, 'timestamp': true},
         'inbounds': [
           {'type': 'mixed', 'tag': 'in', 'listen': '127.0.0.1', 'listen_port': localPort}
         ],

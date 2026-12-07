@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../models/profile.dart';
 import '../models/settings.dart';
 import 'dynamic_key.dart';
+import 'resolve_host.dart';
 import 'parsers.dart';
 import 'delay_test.dart';
 import 'singbox_config.dart';
@@ -52,7 +53,7 @@ class AndroidEngine implements VpnEngine {
   Future<void> connect(Profile saved, AppSettings settings) async {
     final Profile profile;
     try {
-      profile = await resolveProfile(saved);
+      profile = await withServerIp(await resolveProfile(saved));
     } on ParseError catch (e) {
       throw StateError(e.message);
     }
@@ -93,7 +94,7 @@ class AndroidEngine implements VpnEngine {
     final port = 20000 + Random().nextInt(20000);
     try {
       await _m.invokeMethod('connect', {
-        'config': SingBoxConfig.encode(SingBoxConfig.forAndroid(profile, localPort: port)),
+        'config': SingBoxConfig.encode(SingBoxConfig.forAndroid(profile, localPort: port, level: 'info')),
         'port': port,
         'mode': mode,
         'apps': settings.selectedApps,
@@ -136,7 +137,7 @@ class AndroidEngine implements VpnEngine {
     try {
       final dir = await _m.invokeMethod<String>('nativeLibDir');
       if (dir == null) throw StateError('no dir');
-      final r = await realDelays(exe: '$dir/libsingbox.so', workDir: Directory.systemTemp.path, profiles: profiles);
+      final r = await realDelays(exe: '$dir/libsingbox.so', workDir: Directory.systemTemp.path, profiles: [for (final p in profiles) await withServerIp(p)]);
       return [for (var i = 0; i < profiles.length; i++) SingBoxConfig.supports(profiles[i]) ? r[i] : await ping(profiles[i])];
     } catch (_) {
       return [for (final p in profiles) await ping(p)];
