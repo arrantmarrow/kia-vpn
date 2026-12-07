@@ -35,6 +35,9 @@ abstract class VpnEngine {
   Future<List<AppInfo>> installedApps();
   Future<int?> ping(Profile profile);
 
+  /// Tests all the servers at once, as close to real use as the engine can (null = no traffic passes / no answer).
+  Future<List<int?>> delays(List<Profile> profiles);
+
   /// Makes the system start the app (or reconnect) at boot/login, or stops doing so, as the setting says.
   Future<void> applyStartup(AppSettings settings);
 }
@@ -73,4 +76,6 @@ class PreviewEngine implements VpnEngine {
 
   @override
   Future<int?> ping(Profile profile) async => 40 + Random().nextInt(120);
+  @override
+  Future<List<int?>> delays(List<Profile> profiles) async => [for (final _ in profiles) 40 + Random().nextInt(120)];
 }

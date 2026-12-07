@@ -168,10 +168,11 @@ class AppState extends ChangeNotifier {
     final testable = items.where((p) => p.data['host'] is String && p.data['port'] is int).toList();
     if (testable.isEmpty) return;
     final before = settings.lastProfileId; // the user may choose a server while the test runs
-    await Future.wait(testable.map((p) async {
-      p.pingMs = await engine.ping(p) ?? -1;
-      notifyListeners();
-    }));
+    final res = await engine.delays(testable);
+    for (var i = 0; i < testable.length; i++) {
+      testable[i].pingMs = res[i] ?? -1;
+    }
+    notifyListeners();
     final slots = [for (final p in testable) profiles.indexOf(p)]..sort();
     final ranked = [...testable]..sort((a, b) {
         final x = a.pingMs! < 0 ? 1 << 30 : a.pingMs!;

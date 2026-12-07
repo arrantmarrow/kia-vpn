@@ -47,6 +47,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "autoStartOff" -> { getSharedPreferences("kia_boot", MODE_PRIVATE).edit().remove("request").apply(); result.success(true) }
+                "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
                 "sdkInt" -> result.success(android.os.Build.VERSION.SDK_INT)
                 "openVpnSettings" -> { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(true) }
                 "apps" -> result.success(installedApps())

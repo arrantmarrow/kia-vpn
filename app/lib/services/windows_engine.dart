@@ -7,6 +7,7 @@ import '../models/profile.dart';
 import '../models/settings.dart';
 import 'dynamic_key.dart';
 import 'parsers.dart';
+import 'delay_test.dart';
 import 'singbox_config.dart';
 import 'vpn_engine.dart';
 
@@ -508,6 +509,21 @@ Get-ChildItem $dirs -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | ForEa
     }
     out.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
     return out;
+  }
+
+  /// Fetches a small page through every server (same network card the connection will use). Null = nothing passes.
+  @override
+  Future<List<int?>> delays(List<Profile> profiles) async {
+    final exe = _findExe();
+    if (exe == null) return [for (final p in profiles) await ping(p)];
+    try {
+      final nic = await _physicalInterface();
+      final prepared = [for (final p in profiles) SingBoxConfig.supports(p) ? await _withServerIp(p) : p];
+      final r = await realDelays(exe: exe, workDir: _dataDir, profiles: prepared, bindInterface: nic);
+      return [for (var i = 0; i < profiles.length; i++) SingBoxConfig.supports(profiles[i]) ? r[i] : await ping(profiles[i])];
+    } catch (_) {
+      return [for (final p in profiles) await ping(p)];
+    }
   }
 
   /// Time to open a TCP connection to the server, in milliseconds. Null when it cannot be reached.

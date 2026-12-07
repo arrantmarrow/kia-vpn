@@ -8,6 +8,7 @@ import '../models/profile.dart';
 import '../models/settings.dart';
 import 'dynamic_key.dart';
 import 'parsers.dart';
+import 'delay_test.dart';
 import 'singbox_config.dart';
 import 'vpn_engine.dart';
 
@@ -127,6 +128,19 @@ class AndroidEngine implements VpnEngine {
   Future<List<AppInfo>> installedApps() async {
     final l = await _m.invokeMethod<List<dynamic>>('apps') ?? [];
     return l.map((e) => AppInfo((e as Map)['id'] as String, e['label'] as String)).toList();
+  }
+
+  /// Fetches a small page through every server with a temporary copy of the core (the VPN does not have to be on).
+  @override
+  Future<List<int?>> delays(List<Profile> profiles) async {
+    try {
+      final dir = await _m.invokeMethod<String>('nativeLibDir');
+      if (dir == null) throw StateError('no dir');
+      final r = await realDelays(exe: '$dir/libsingbox.so', workDir: Directory.systemTemp.path, profiles: profiles);
+      return [for (var i = 0; i < profiles.length; i++) SingBoxConfig.supports(profiles[i]) ? r[i] : await ping(profiles[i])];
+    } catch (_) {
+      return [for (final p in profiles) await ping(p)];
+    }
   }
 
   @override

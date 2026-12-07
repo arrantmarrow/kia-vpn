@@ -24,6 +24,8 @@ class _Fake implements VpnEngine {
   @override
   Future<int?> ping(Profile profile) async => 50;
   @override
+  Future<List<int?>> delays(List<Profile> profiles) async => [for (final _ in profiles) 50];
+  @override
   Future<void> applyStartup(AppSettings settings) async => startupCalls.add(settings.autoStart);
 }
 

@@ -1,7 +1,7 @@
 name: kia_vpn
 description: "Kia VPN: a simple VPN client for Outline, V2Ray (sing-box), OpenVPN and SoftEther. Android, Android TV and Windows."
 publish_to: 'none'
-version: 0.3.9+1
+version: 0.4.0+1
 
 environment:
   sdk: ^3.14.0
