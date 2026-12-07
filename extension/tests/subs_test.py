@@ -9,7 +9,7 @@ k.DATA = tmp
 k.STATE = os.path.join(tmp, "state.json")
 
 # a listening port so one server answers the ping, a closed one does not
-live = socket.socket(); live.bind(("127.0.0.1", 0)); live.listen(5)
+live = socket.socket(); live.bind(("127.0.0.1", 0)); live.listen(128)
 port = live.getsockname()[1]
 cred = base64.urlsafe_b64encode(b"aes-128-gcm:pw").decode()
 A = "ss://%s@127.0.0.1:%d#A" % (cred, port)

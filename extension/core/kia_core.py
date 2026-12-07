@@ -386,25 +386,41 @@ def start_core(pick=None):
     log("connected", "auto" if pick is None else "server %d" % (pick + 1))
 
 
-def ping_all(timeout=3.0):
-    """Time (ms) to open a TCP connection to each server, in list order; None when it does not answer."""
-    items = flat(load_state())
-    out = [None] * len(items)
+def tcp_ms(o, timeout=3.0):
+    """Time (ms) to open a TCP connection to one outbound; None when it does not answer."""
+    t0 = time.time()
+    try:
+        with socket.create_connection((o["server"], int(o["server_port"])), timeout=timeout):
+            return int((time.time() - t0) * 1000)
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def ping_servers(servers, timeout=3.0):
+    """TCP ping of every server at the same time, in the given order."""
+    out = [None] * len(servers)
 
     def one(i, o):
-        t0 = time.time()
-        try:
-            with socket.create_connection((o["server"], int(o["server_port"])), timeout=timeout):
-                out[i] = int((time.time() - t0) * 1000)
-        except OSError:
-            out[i] = None
+        out[i] = tcp_ms(o, timeout)
 
-    ts = [threading.Thread(target=one, args=(i, sv["outbound"]), daemon=True) for i, (_, sv) in enumerate(items)]
+    ts = [threading.Thread(target=one, args=(i, sv["outbound"]), daemon=True) for i, sv in enumerate(servers)]
     for t in ts:
         t.start()
     for t in ts:
         t.join(timeout + 1)
     return out
+
+
+def ping_all(timeout=3.0):
+    """Ping of every saved server, in list order."""
+    return ping_servers([sv for _, sv in flat(load_state())], timeout)
+
+
+def rank_servers(servers, timeout=3.0):
+    """Fastest first, servers that do not answer last (their order is kept). Returns (new list, their pings)."""
+    pings = ping_servers(servers, timeout)
+    order = sorted(range(len(servers)), key=lambda i: (pings[i] is None, pings[i] if pings[i] is not None else 0, i))
+    return [servers[i] for i in order], [pings[i] for i in order]
 
 
 def running():
@@ -480,7 +496,7 @@ class H(BaseHTTPRequestHandler):
                     raise ValueError("paste a subscription link, an ssconf:// key or share links (ss://, vless://, vmess://, trojan://)")
                 lines = [l for l in text.splitlines() if l.strip()]
                 keep_url = len(lines) == 1 and bool(re.match(r"(https?|ssconf)://", lines[0].strip()))
-                servers = build_servers(links_from_input(text))
+                servers, _ = rank_servers(build_servers(links_from_input(text)))
                 st = load_state()
                 name = sub_name(text, str(body.get("name") or "").strip(), st)
                 same = [x for x in st["subs"] if keep_url and x.get("url") == lines[0].strip()]
@@ -498,7 +514,7 @@ class H(BaseHTTPRequestHandler):
                 errors = []
                 for x in todo:
                     try:
-                        x["servers"] = build_servers(links_from_input(x["url"]))
+                        x["servers"], _ = rank_servers(build_servers(links_from_input(x["url"])))
                     except Exception as e:  # noqa: BLE001
                         errors.append("%s: %s" % (x["name"], str(e)[:120]))
                 save_state(st)
@@ -520,9 +536,18 @@ class H(BaseHTTPRequestHandler):
                 if running():  # server numbers changed
                     stop_core()
             elif self.path == "/ping":
+                if not running():  # server numbers must not change under a running connection
+                    st = load_state()
+                    for x in st["subs"]:
+                        x["servers"], _ = rank_servers(x["servers"])
+                    save_state(st)
                 return self._send(200, dict(status(), ping=ping_all()))
             elif self.path == "/connect":
                 pick = body.get("server")
+                if pick is not None:
+                    items = flat(load_state())
+                    if 0 <= int(pick) < len(items) and tcp_ms(items[int(pick)][1]["outbound"]) is None:
+                        raise RuntimeError("this server does not answer - pick another one or use Auto")
                 start_core(int(pick) if pick is not None else None)
             elif self.path == "/disconnect":
                 stop_core()
