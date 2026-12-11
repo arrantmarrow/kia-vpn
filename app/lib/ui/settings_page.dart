@@ -98,7 +98,7 @@ class SettingsPage extends StatelessWidget {
                     );
                   },
                 ),
-              ListTile(title: Text(s.t('version')), trailing: const Text('0.4.1', textDirection: TextDirection.ltr)),
+              ListTile(title: Text(s.t('version')), trailing: const Text('0.4.2', textDirection: TextDirection.ltr)),
               const SizedBox(height: 24),
             ]),
           ),

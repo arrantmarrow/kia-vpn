@@ -135,7 +135,13 @@ class WindowsEngine implements VpnEngine {
         return;
       }
       if (saved.proto == Proto.openvpn || saved.proto == Proto.softether) {
-        await _connectOpenVpn(saved);
+        Profile ovpn;
+        try {
+          ovpn = await resolveProfile(saved); // SoftEther: builds the .ovpn from server/hub/user
+        } on ParseError catch (e) {
+          throw StateError(e.message);
+        }
+        await _connectOpenVpn(ovpn);
         return;
       }
       final exe = _findExe();
@@ -268,23 +274,51 @@ Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter
     return null;
   }
 
-  Future<void> _connectOpenVpn(Profile p) async {
+  /// First use on a PC without OpenVPN: installs the official package that ships next to the app, silently.
+  Future<String> _installOpenVpn() async {
+    final deps = Directory('${File(Platform.resolvedExecutable).parent.path}\\deps');
+    final msi = deps.existsSync()
+        ? deps.listSync().whereType<File>().where((f) => f.path.toLowerCase().endsWith('.msi') && f.path.contains('OpenVPN')).firstOrNull
+        : null;
+    if (msi == null) throw StateError('OpenVPN نصب نیست و فایل نصب آن کنار برنامه پیدا نشد. Kia VPN را دوباره نصب کن.');
+    final r = await Process.run('msiexec', ['/i', msi.path, '/qn', '/norestart', 'ADDLOCAL=OpenVPN,Drivers.TAPWindows6,Drivers.OvpnDco']);
     final exe = _findOpenVpn();
-    if (exe == null) throw StateError('OpenVPN روی این کامپیوتر نصب نیست. فایل install-openvpn.bat کنار برنامه را با «Run as administrator» اجرا کن (یا Kia VPN را با نصب‌کننده نصب کن).');
+    // 3010 = installed, Windows asks for a restart later.
+    if ((r.exitCode != 0 && r.exitCode != 3010) || exe == null) throw StateError('نصب خودکار OpenVPN انجام نشد (کد ${r.exitCode}).');
+    return exe;
+  }
+
+  static const _adapter = 'Kia VPN';
+
+  /// Our own virtual network card. Without it OpenVPN grabs the first free TAP card, which may belong to another VPN
+  /// program (Outline, for one) and cuts that program off.
+  Future<void> _ensureAdapter(String openVpnExe) async {
+    final tapctl = '${File(openVpnExe).parent.path}\\tapctl.exe';
+    final list = await Process.run(tapctl, ['list']);
+    if (RegExp('\\t$_adapter\\s*\$', multiLine: true).hasMatch('${list.stdout}')) return;
+    final r = await Process.run(tapctl, ['create', '--name', _adapter, '--hwid', r'root\tap0901']);
+    if (r.exitCode != 0) throw StateError('ساخت کارت شبکه‌ی مجازی انجام نشد (کد ${r.exitCode}).');
+  }
+
+  Future<void> _connectOpenVpn(Profile p) async {
     if (!await isAdmin()) throw StateError('OpenVPN به دسترسی ادمین نیاز دارد (کارت شبکه‌ی مجازی). دکمه‌ی «باز شدن با ادمین» را بزن.');
+    final exe = _findOpenVpn() ?? await _installOpenVpn();
     final text = p.data['ovpn'] as String?;
     if (text == null || text.trim().isEmpty) throw StateError('فایل .ovpn این کانفیگ خالی است.');
-    final cfg = '$_dataDir\kia.ovpn';
+    final cfg = '$_dataDir\\kia.ovpn';
     File(cfg).writeAsStringSync(text);
     final args = <String>['--config', cfg, '--cd', _dataDir];
     final user = '${p.data['username'] ?? ''}';
-    final authPath = '$_dataDir\auth.txt';
+    final authPath = '$_dataDir\\auth.txt';
     if (user.isNotEmpty) {
       File(authPath).writeAsStringSync('$user\n${p.data['password'] ?? ''}\n');
       args.addAll(['--auth-user-pass', authPath]);
     }
     final mgmtPort = await _freePort();
     args.addAll(['--management', '127.0.0.1', '$mgmtPort', '--verb', '3']);
+    await _ensureAdapter(exe);
+    args.addAll(['--dev-node', _adapter, '--disable-dco']);
+    final log = File('$_dataDir\\openvpn.log')..writeAsStringSync('');
 
     _stopping = false;
     _tail.clear();
@@ -292,6 +326,7 @@ Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter
     _proc = proc;
     final up = Completer<String?>(); // null = connected, otherwise the reason it failed
     void onLine(String l) {
+      log.writeAsStringSync('$l\n', mode: FileMode.append);
       _tail.add(l);
       if (_tail.length > 12) _tail.removeAt(0);
       if (l.contains('Initialization Sequence Completed') && !up.isCompleted) up.complete(null);

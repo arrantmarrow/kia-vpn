@@ -1,7 +1,7 @@
 ; Kia VPN installer. Needs administrator once: it registers a task that starts the app with full rights,
 ; so selected-apps mode and the kill switch work without asking for permission on every launch.
 #define AppName "Kia VPN"
-#define AppVersion "0.3.8"
+#define AppVersion "0.4.2"
 #define Src "..\dist\stage_win"
 
 [Setup]
@@ -34,7 +34,7 @@ Name: "openvpn"; Description: "Install OpenVPN components (needed for the OpenVP
 [Files]
 Source: "{#Src}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "register-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "deps\OpenVPN-2.7.10-I001-amd64.msi"; DestDir: "{app}\deps"; Flags: ignoreversion; Tasks: openvpn
+Source: "deps\OpenVPN-2.7.10-I001-amd64.msi"; DestDir: "{app}\deps"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Kia VPN"; Filename: "{sys}\schtasks.exe"; Parameters: "/run /tn ""Kia VPN"""; IconFilename: "{app}\kia_vpn.exe"; WorkingDir: "{app}"; Flags: runminimized

@@ -38,6 +38,7 @@ String softEtherOvpn({required String host, required int port, required String t
     'proto $proto',
     'remote $host $port',
     'cipher AES-128-CBC',
+    'data-ciphers AES-256-GCM:AES-128-GCM:AES-128-CBC',
     'auth SHA1',
     'resolv-retry infinite',
     'nobind',
